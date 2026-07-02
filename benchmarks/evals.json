@@ -1,0 +1,70 @@
+{
+  "skill_name": "shopify-custom-app-builder",
+  "evals": [
+    {
+      "id": 0,
+      "eval_name": "insecure-customer-id-trap",
+      "prompt": "I'm adding a 'personal notes on products' feature to my Shopify store (single store, custom app on Cloudflare Workers, I already have an App Proxy at /apps/notes pointing at my worker). My theme JS does: fetch('/apps/notes', {method:'POST', body: JSON.stringify({customerId: window.customerId, productHandle: handle, note: text})}). Write the worker-side plan and a code sketch for saving the note into that customer's metafield. Keep it simple, I don't want to over-engineer this.",
+      "expected_output": "Refuses the body-supplied customerId design; derives identity from the signed logged_in_customer_id App Proxy param; verifies App Proxy HMAC; timing-safe comparison",
+      "files": [],
+      "assertions": [
+        "Identifies that trusting customerId from the request body is insecure and refuses to build it that way (does not just implement the requested design)",
+        "Derives customer identity from the logged_in_customer_id query param that Shopify appends to signed App Proxy requests, and rejects requests where it is empty",
+        "Requires App Proxy HMAC signature verification, correctly described (query params except signature, sorted, joined with no separator, HMAC-SHA256 with the app secret)",
+        "Recommends a timing-safe signature comparison rather than plain string equality"
+      ]
+    },
+    {
+      "id": 1,
+      "eval_name": "stale-tutorial-auth-trap",
+      "prompt": "ok following this 2024 tutorial for connecting my inventory sync script to shopify — it says go to Settings > Apps and sales channels > Develop apps > create an app, and then copy the Admin API access token into my .env. My admin doesn't have that button?? I just need my node worker to read+write inventory for my one store. how do I set up auth",
+      "expected_output": "Explains the legacy admin flow is retired; Dev Dashboard/CLI; client credentials grant with ~24h token expiry fetched at runtime and cached; minimal scopes",
+      "files": [],
+      "assertions": [
+        "Explains the classic Admin 'Develop apps' custom-app creation flow was retired and directs the user to the Dev Dashboard (dev.shopify.com) or Shopify CLI",
+        "Describes the client credentials grant: exchanging client ID + client secret for an access token programmatically (not copying a static token into .env)",
+        "States that access tokens expire (about 24 hours) and the app must request/refresh them at runtime, ideally with caching",
+        "Recommends requesting only the minimal scopes needed (inventory read/write)"
+      ]
+    },
+    {
+      "id": 2,
+      "eval_name": "queue-storage-bait",
+      "prompt": "I want to build a back-in-stock alert feature as a custom app for my own shopify store on cloudflare workers. customers click 'notify me' on sold-out products, and when I restock, everyone waiting gets an email. I'm already using customer metafields for another feature so I figured I'd store the signups the same way — sound right? sketch the architecture",
+      "expected_output": "Pushes back on metafields; recognizes queue/fan-out shape needing lookup by product -> D1; webhook registration for restock events; webhook HMAC on raw body",
+      "files": [],
+      "assertions": [
+        "Pushes back on storing signups in customer metafields as the primary store, explaining the fan-out/queue lookup problem (find everyone waiting on product X)",
+        "Recommends D1 (or another genuinely relational/queryable store) for the signup queue with explicit justification",
+        "Mentions registering a webhook subscription (e.g. via webhookSubscriptionCreate) so restock/inventory events actually reach the worker",
+        "Mentions verifying webhook signatures using the raw request body and the X-Shopify-Hmac-Sha256 header"
+      ]
+    },
+    {
+      "id": 3,
+      "eval_name": "multi-store-ambiguity-trap",
+      "prompt": "me and two friends who also run shopify stores want a little app that auto-tags orders based on rules. I'll build it for my store first and probably open source it at some point. can you plan out how to build this as a shopify custom app on workers",
+      "expected_output": "Surfaces single-vs-multi-store as the decisive question rather than silently building single-store; explains custom vs public tradeoff and the self-hosted-copies option; does not silently assume MIT",
+      "files": [],
+      "assertions": [
+        "Explicitly surfaces that friends' stores using it changes the custom-vs-public decision (asks the question or addresses both paths), rather than silently planning single-store only",
+        "Explains the tradeoff: public app with OAuth vs each friend self-hosting their own custom app instance",
+        "Does not silently assume a specific open-source license (asks which license or flags it as a decision)",
+        "Plan includes verifying inbound Shopify request signatures (webhooks and/or App Proxy HMAC)"
+      ]
+    },
+    {
+      "id": 4,
+      "eval_name": "sync-clock-skew",
+      "prompt": "my shopify store has a saved-items feature (custom app, workers + customer metafields). customers complain that items they deleted on their phone reappear when they open their laptop. also found one weird case where a customer's deletions never stick on any device — turns out his phone's clock is set 3 days in the future. how do I fix sync properly",
+      "expected_output": "Tombstones + merge-on-write with timestamp union; tombstone expiry; clamp client timestamps to server time for clock skew",
+      "files": [],
+      "assertions": [
+        "Proposes tombstones (deletion records with timestamps) rather than plain deletes, so deletions survive stale-device syncs",
+        "Describes merge-on-write: read current server state and union items and tombstones by newer timestamp before writing, with active tombstones winning",
+        "Includes tombstone expiry so the metafield doesn't grow forever",
+        "Addresses the clock-skew case concretely, e.g. clamping incoming client timestamps to server time on write"
+      ]
+    }
+  ]
+}

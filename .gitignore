@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+*.log
+
+# Release artifacts — attached to GitHub Releases, not committed to the tree
+release-assets/
+*.skill
+benchmarks/*.html
